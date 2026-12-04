@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#153e38" />
+    <meta
+      name="description"
+      content="自选 Nashville 和周边城镇的租房挂牌，比较月租、卧卫、2027 年 3 月档期及前往 Downtown 的早晚高峰车程。"
+    />
+    <title>NashNest · 纳什维尔租房目录</title>
+    <link rel="icon" href="assets/mark.svg" type="image/svg+xml" />
+    <link rel="preload" href="assets/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="assets/metro.css" />
+    <script defer src="assets/metro-data.js"></script>
+    <script defer src="assets/metro.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#workspace">跳到房源目录</a>
+    <header class="top">
+      <div class="wrap nav">
+        <a class="brand" href="./" aria-label="NashNest 首页"
+          ><img src="assets/mark.svg" width="33" height="33" alt="" />Nash<span>Nest</span></a
+        >
+        <nav aria-label="主导航">
+          <a href="#workspace" data-nav="browse" class="current">房源目录</a
+          ><a href="#regions" data-nav="areas">区域地图</a
+          ><a class="legacy-nav" href="music-row.html">Music Row 专页 <i data-ico="external"></i></a>
+        </nav>
+        <a href="#saved" class="saved-nav" data-nav="saved"
+          ><i data-ico="heart"></i><span>我的收藏</span><b id="bookmark-count">0</b></a
+        >
+      </div>
+    </header>
+    <main>
+      <section class="mast">
+        <div class="wrap mast-inner">
+          <div class="mast-content">
+            <p class="mast-loc"><i data-ico="pin"></i>Nashville, Tennessee</p>
+            <h1>纳什维尔租房目录</h1>
+            <p class="lead">从 Downtown 到周边城镇，按月租、房型和早晚高峰车程找房。</p>
+            <div class="mast-info">
+              <span><i data-ico="calendar"></i>目标入住 · 2027 年 3 月</span
+              ><a
+                href="https://www.bridgestonearena.com/plan-your-visit/directions-parking"
+                target="_blank"
+                rel="noopener noreferrer"
+                ><i data-ico="target"></i>Downtown · 501 Broadway <i data-ico="external"></i
+              ></a>
+            </div>
+          </div>
+          <span class="photo-caption">Cumberland River · Downtown Nashville</span>
+        </div>
+      </section>
+      <div class="wrap">
+        <div class="metrics" id="metrics" aria-label="目录覆盖范围"></div>
+        <noscript
+          ><div class="note">
+            请启用 JavaScript 使用交互筛选。可直接浏览
+            <a href="https://www.zillow.com/nashville-tn/rentals/">Nashville 公开挂牌</a>，或打开
+            <a href="music-row.html">Music Row 专页</a>。
+          </div></noscript
+        >
+        <section class="workspace" id="workspace" tabindex="-1">
+          <aside id="facets" class="sidebar" aria-labelledby="filter-title">
+            <div class="side-head">
+              <h2 id="filter-title"><i data-ico="sliders"></i>筛选条件</h2>
+              <button type="button" class="textbtn" data-act="reset">重置</button
+              ><button type="button" data-act="filter-close" class="filter-x icon-btn" aria-label="关闭筛选">
+                <i data-ico="close"></i>
+              </button>
+            </div>
+            <form id="filters">
+              <fieldset>
+                <legend>城市或城镇</legend>
+                <select name="city" id="city" aria-label="城市或城镇">
+                  <option value="">全部城市</option>
+                </select>
+              </fieldset>
+              <fieldset>
+                <legend>住宅类型</legend>
+                <select name="type" aria-label="住宅类型">
+                  <option value="">全部房型</option>
+                  <option value="apt">公寓 / 多户社区</option>
+                  <option value="house">独栋住宅</option>
+                  <option value="townhome">联排住宅</option>
+                  <option value="duplex">双拼住宅</option>
+                  <option value="condo">公寓单元 Condo</option>
+                  <option value="other">类型待核</option>
+                </select>
+              </fieldset>
+              <fieldset>
+                <legend>每月租金 <small>USD</small></legend>
+                <div class="range">
+                  <label class="price-box"
+                    ><span>$</span
+                    ><input
+                      name="lo"
+                      type="number"
+                      min="0"
+                      max="99999"
+                      step="any"
+                      placeholder="最低"
+                      aria-label="最低月租" /></label
+                  ><span>至</span
+                  ><label class="price-box"
+                    ><span>$</span
+                    ><input
+                      name="hi"
+                      type="number"
+                      min="0"
+                      max="99999"
+                      step="any"
+                      placeholder="最高"
+                      aria-label="最高月租"
+                  /></label>
+                </div>
+              </fieldset>
+              <div class="twocol">
+                <fieldset>
+                  <legend>卧室</legend>
+                  <select name="beds" aria-label="卧室数量">
+                    <option value="">不限</option>
+                    <option value="2-3">2–3 卧</option>
+                    <option value="0">开间</option>
+                    <option value="1">1 卧</option>
+                    <option value="2">2 卧</option>
+                    <option value="3">3 卧</option>
+                    <option value="4+">4 卧以上</option>
+                  </select>
+                </fieldset>
+                <fieldset>
+                  <legend>卫生间</legend>
+                  <select name="baths" aria-label="卫生间数量">
+                    <option value="">不限</option>
+                    <option value="1-2">1–2 卫</option>
+                    <option value="1">1 卫</option>
+                    <option value="1.5">1.5 卫</option>
+                    <option value="2">2 卫</option>
+                    <option value="2.5+">2.5 卫以上</option>
+                  </select>
+                </fieldset>
+              </div>
+              <fieldset>
+                <legend>已知门牌车程上限</legend>
+                <select name="limit" aria-label="Downtown 单程上限">
+                  <option value="15">15 分钟</option>
+                  <option value="30">30 分钟</option>
+                  <option value="40">40 分钟</option>
+                  <option value="50" selected>50 分钟</option>
+                  <option value="60">60 分钟</option>
+                  <option value="75">75 分钟</option>
+                  <option value="90">90 分钟</option>
+                  <option value="110">1 小时 50 分钟</option>
+                  <option value="0">不限</option>
+                </select>
+                <label class="check"
+                  ><input type="checkbox" name="strict" /><span>仅看门牌早晚都已核时</span></label
+                >
+                <p class="hint">
+                  时间上限用于已有门牌预测，也保留待核候选。严格筛选要求同一工作日早晚共六个时刻都有预测。
+                </p>
+              </fieldset>
+              <fieldset>
+                <legend>档期与其他条件</legend>
+                <label class="check"
+                  ><input type="checkbox" name="march" /><span>有 2027 年 3 月公开档期</span></label
+                ><label class="check"
+                  ><input type="checkbox" name="rated" /><span>有可溯源的 Google 星级</span></label
+                ><label class="check"
+                  ><input type="checkbox" name="special" /><span>有公开搬入优惠</span></label
+                >
+              </fieldset>
+            </form>
+            <button type="button" class="mobile-done primary" data-act="filter-close">查看结果</button>
+          </aside>
+          <div class="main-pane">
+            <div class="heading">
+              <div>
+                <h2 id="view-title">浏览房源</h2>
+                <p id="count-line" aria-live="polite"></p>
+              </div>
+              <button type="button" class="method-link" data-act="guide">
+                <i data-ico="book"></i>数据说明
+              </button>
+            </div>
+            <div id="browse-controls">
+              <div class="tools">
+                <label class="search"
+                  ><i data-ico="search"></i
+                  ><input
+                    type="search"
+                    autocomplete="off"
+                    id="search"
+                    aria-label="搜索房源、街道、城市或邮编"
+                    placeholder="搜索房源、街道、城市或邮编"
+                /></label>
+                <button class="mobile-filters" type="button" data-act="filter-open">
+                  <i data-ico="sliders"></i>筛选
+                </button>
+                <label class="sort"
+                  ><i data-ico="sort"></i
+                  ><select id="sort" aria-label="排序">
+                    <option value="near">距市中心由近到远</option>
+                    <option value="far">距市中心由远到近</option>
+                    <option value="cheap">月租从低到高</option>
+                    <option value="expensive">月租从高到低</option>
+                    <option value="drive">已核高峰车程最短</option>
+                    <option value="march">3 月有档期优先</option>
+                  </select></label
+                >
+              </div>
+              <div class="presets">
+                <button data-act="preset" title="设置月租 $1,500–2,300、2–3 卧、1–2 卫" aria-pressed="false">
+                  <i data-ico="sliders"></i>我的预算与卧卫</button
+                ><button data-act="strict" aria-pressed="false">
+                  <i data-ico="car"></i><span id="strict-label">门牌 ≤50 分钟</span></button
+                ><button data-act="march" aria-pressed="false"><i data-ico="calendar"></i>3 月有档期</button>
+              </div>
+            </div>
+            <div id="results"></div>
+            <div id="pager"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer>
+      <div class="wrap">
+        <span><b>NashNest</b> · Nashville 租房目录</span>
+        <div>
+          <button data-act="guide">来源与核查方法</button><a href="music-row.html">1025 16th Ave S 专页 ↗</a
+          ><a href="https://github.com/yilin2024/nashville-housing" target="_blank" rel="noopener noreferrer"
+            >GitHub ↗</a
+          >
+        </div>
+      </div>
+    </footer>
+    <dialog id="detail" aria-labelledby="dialog-title"><div id="dialog-body"></div></dialog>
+    <div id="filter-shade" hidden></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
