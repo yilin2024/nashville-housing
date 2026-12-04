@@ -11,9 +11,9 @@
     <title>NashNest · 纳什维尔租房目录</title>
     <link rel="icon" href="assets/mark.svg" type="image/svg+xml" />
     <link rel="preload" href="assets/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="assets/metro.css" />
-    <script defer src="assets/metro-data.js"></script>
-    <script defer src="assets/metro.js"></script>
+    <link rel="stylesheet" href="assets/metro.css?v=61e0df20f8" />
+    <script defer src="assets/metro-data.js?v=f21ad0e365"></script>
+    <script defer src="assets/metro.js?v=cc1c496d8c"></script>
   </head>
   <body>
     <a class="skip" href="#workspace">跳到房源目录</a>
@@ -38,7 +38,7 @@
           <div class="mast-content">
             <p class="mast-loc"><i data-ico="pin"></i>Nashville, Tennessee</p>
             <h1>纳什维尔租房目录</h1>
-            <p class="lead">从 Downtown 到周边城镇，按月租、房型和早晚高峰车程找房。</p>
+            <p class="lead">比较市区与周边住宅的月租、房型和高峰车程。</p>
             <div class="mast-info">
               <span><i data-ico="calendar"></i>目标入住 · 2027 年 3 月</span
               ><a
@@ -162,6 +162,17 @@
                 </p>
               </fieldset>
               <fieldset>
+                <legend>公开租期</legend>
+                <select name="term" aria-label="公开租期">
+                  <option value="">不限月数</option>
+                  <option value="6">6 个月</option>
+                  <option value="12">12 个月</option>
+                  <option value="15">15 个月</option>
+                  <option value="18">18 个月</option>
+                  <option value="24">24 个月</option>
+                </select>
+              </fieldset>
+              <fieldset>
                 <legend>档期与其他条件</legend>
                 <label class="check"
                   ><input type="checkbox" name="march" /><span>有 2027 年 3 月公开档期</span></label
@@ -169,6 +180,8 @@
                   ><input type="checkbox" name="rated" /><span>有可溯源的 Google 星级</span></label
                 ><label class="check"
                   ><input type="checkbox" name="special" /><span>有公开搬入优惠</span></label
+                ><label class="check"
+                  ><input type="checkbox" name="threefree" /><span>宣传最高免 3 个月</span></label
                 >
               </fieldset>
             </form>
@@ -206,6 +219,7 @@
                     <option value="cheap">月租从低到高</option>
                     <option value="expensive">月租从高到低</option>
                     <option value="drive">已核高峰车程最短</option>
+                    <option value="drive-long">已核高峰车程最长</option>
                     <option value="march">3 月有档期优先</option>
                   </select></label
                 >

@@ -2,7 +2,7 @@
 
 [打开 Nashville 租房网站](https://yilin2024.github.io/nashville-housing/)
 
-中文租房目录，供计划于 2027 年 3 月搬到 Nashville 的租客查看公开挂牌。可以自行筛选城市、预算、卧卫、住宅类型、3 月档期、Google 评价、优惠和 Downtown 高峰车程。收藏保存在当前浏览器。
+中文租房目录，供计划于 2027 年 3 月搬到 Nashville 的租客查看公开挂牌。可以自行筛选城市、预算、卧卫、住宅类型、3 月档期、公开租期、Google 评价、优惠和 Downtown 高峰车程。收藏保存在当前浏览器。
 
 ## 两个通勤目的地
 

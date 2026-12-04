@@ -79,6 +79,8 @@
     march: false,
     rated: false,
     special: false,
+    term: '',
+    threefree: false,
     sort: 'near',
     near: '',
     page: 1,
@@ -246,6 +248,24 @@
         : [Number(v), Number(v)];
     return lo <= high && (hi ?? lo) >= low;
   }
+  function leaseIncludes(r, term) {
+    if (!term) return true;
+    const text = r.lease || '';
+    const wanted = Number(term);
+    for (const match of text.matchAll(/(?:(\d{1,2})\s*([-–—~至到]|or|或)\s*)?(\d{1,2})\s*个\s*月/gi)) {
+      const first = match[1] ? Number(match[1]) : Number(match[3]);
+      const last = Number(match[3]);
+      if (match[2] === '或' || match[2]?.toLowerCase() === 'or') {
+        if (wanted === first || wanted === last) return true;
+      } else if (wanted >= first && wanted <= last) return true;
+    }
+    return false;
+  }
+  function advertisesThreeMonths(r) {
+    return /(?:最高|最多|长达|可享)\s*[3三]\s*个?月\s*(?:免租|免费)|(?:免租|免房租)\s*(?:最高\s*)?[3三]\s*个?月/.test(
+      r.offer || '',
+    );
+  }
   function searchable(r) {
     return (r.search ??= (
       r.name +
@@ -276,6 +296,7 @@
       return false;
     if ((state.march && !r.march) || (state.rated && !r.googleRating) || (state.special && !r.special))
       return false;
+    if (!leaseIncludes(r, state.term) || (state.threefree && !advertisesThreeMonths(r))) return false;
     if (!filterRange(state.beds, r.bedsMin, r.bedsMax) || !filterRange(state.baths, r.bathsMin, r.bathsMax))
       return false;
     if ((state.lo !== '' || state.hi !== '') && r.priceMin == null) return false;
@@ -286,7 +307,8 @@
       return false;
     const route = exact(r);
     if (state.strict && (!full(route) || route.pointKind === 'communityEntrance')) return false;
-    if (+state.limit > 0 && route && peakMax(route) > +state.limit) return false;
+    if (+state.limit > 0 && route && route.pointKind !== 'communityEntrance' && peakMax(route) > +state.limit)
+      return false;
     return tokens.every((t) => searchable(r).includes(t));
   }
   function valueSort(a, b, field, rev = false) {
@@ -299,10 +321,12 @@
   function ranked(a, b) {
     if (state.sort === 'cheap' || state.sort === 'expensive')
       return valueSort(a, b, 'priceMin', state.sort === 'expensive');
-    if (state.sort === 'drive') {
+    if (state.sort === 'drive' || state.sort === 'drive-long') {
       const x = exact(a),
         y = exact(b);
-      return (full(x) ? peakMax(x) : Infinity) - (full(y) ? peakMax(y) : Infinity) || 0;
+      if (!full(x)) return full(y) ? 1 : 0;
+      if (!full(y)) return -1;
+      return state.sort === 'drive-long' ? peakMax(y) - peakMax(x) : peakMax(x) - peakMax(y);
     }
     if (state.sort === 'march' && Boolean(a.march) !== Boolean(b.march))
       return Number(Boolean(b.march)) - Number(Boolean(a.march));
@@ -486,7 +510,7 @@
       ? `<a class="secondary" href="music-row.html#unit-${e(r.legacy)}">房号原始核查与 Music Row 通勤 ↗</a>`
       : '';
     launch(
-      `<div class="dialog-head"><div><div class="type-mini">${icon(typeIcon(r.type))}${e(typeNames[r.type])} · ${e(r.city)}</div><h2 id="dialog-title">${e(r.name)}</h2><p>${e(r.address || '门牌待公开')}</p></div>${closeBtn()}</div><div class="dialog-content">${r.addressNote ? `<p class="note-box">${e(r.addressNote)} ${link(r.addressSource, '核对邮编')}</p>` : ''}${select}<div class="detail-facts"><div><small>${isKnownTotal(r) ? '含已知固定费 / 月' : r.priceMin == null ? '月价待核' : '挂牌租金 / 月'}</small><strong>${e(price(r))}</strong></div><div><small>户型</small><strong>${e(room(r))}</strong></div><div><small>距 Downtown</small><strong>${e(distance(r))}</strong></div></div>
+      `<div class="dialog-head"><div><div class="type-mini">${icon(typeIcon(r.type))}${e(typeNames[r.type])} · ${e(r.city)}</div><h2 id="dialog-title">${e(r.name)}</h2><p>${e(r.address || '门牌待公开')}</p></div>${closeBtn()}</div><div class="dialog-content">${r.addressNote ? `<p class="note-box">${e(r.addressNote)} ${link(r.addressSource, '核对地址')}</p>` : ''}${select}<div class="detail-facts"><div><small>${isKnownTotal(r) ? '含已知固定费 / 月' : r.priceMin == null ? '月价待核' : '挂牌租金 / 月'}</small><strong>${e(price(r))}</strong></div><div><small>户型</small><strong>${e(room(r))}</strong></div><div><small>距 Downtown</small><strong>${e(distance(r))}</strong></div></div>
  <div class="actions">${link(r.source, '查看原始挂牌', 'primary')}<button class="secondary" data-fave="${r.id}" aria-pressed="${isSaved(r)}">${icon('heart')}${isSaved(r) ? '已收藏这条记录' : '收藏这条记录'}</button></div>
  <section class="detail-section"><h3>租金、房号与租约</h3><p>${e([r.plan, r.unit, r.sqft ? num(r.sqft) + ' 平方英尺' : ''].filter(Boolean).join(' · '))}</p><p>${e(basis)}。${e(r.fees || '')}</p><p><b>租期</b>　${e(r.lease || '来源尚未披露具体月数。')}</p>${r.income ? `<p><b>资格条件</b>　${e(r.income)}</p>` : ''}</section>
  <section class="detail-section"><h3>2027 年 3 月入住与优惠</h3><p>${timeline}</p><p><b>搬入优惠</b>　${e(r.offer || '尚无可核对的优惠条款。')}${r.special ? ' 3 月该房号能否享受，以书面报价为准。' : ''}</p></section>
@@ -547,7 +571,7 @@
           grouped++;
           return '';
         }
-        const align = x > 73 ? 'west' : '';
+        const align = x > 73 || a.area === 'Kingston Springs' ? 'west' : '';
         const label = (selected || labels.has(a.area) || mapZoom >= 3) && a.area !== 'Downtown' && dist > 2;
         return `<button class="map-pin ${align} ${selected ? 'active' : ''}" style="left:${x}%;top:${y}%" data-region="${i}" aria-label="${e(a.area)} 参考点" aria-pressed="${selected}" title="${e(a.area)}">${label ? `<span>${e(a.area)}</span>` : ''}</button>`;
       })
@@ -605,8 +629,8 @@
     launch(
       `<div class="dialog-head"><div><h2 id="dialog-title">来源与核查方法</h2><p>2026 年 12 月 4 日 · Nashville 当地时间</p></div>${closeBtn()}</div><div class="dialog-content">
  <h3>目录覆盖多少房源</h3><p>本次共整理 ${num(items.length)} 条房号、整套住宅或户型记录，按公开街道地址和城市归并为 ${num(stats.places)} 处地点。仅公开街区的挂牌各自保留。一个社区可以有多个房号和来源，同一房号也可能有不同报价。本地快照覆盖公开可读的检索页和物业网站。房东私下挂牌、平台展示上限与随时发生的下架会影响覆盖率。</p>
- <h3>3 月档期与价格</h3><p>${num(dated)} 条记录有来源明确公布的 2027 年 3 月房号、起租日期或房东档期。当前报价对应挂牌当时的条件。只有获得特定起租日的房号价格，才可用作该日期的报价。已知必收月费并入金额，其他报价保留基础租金或平台起价口径。设置价格后，区间与预算有交集的记录会显示；可在详情查看实际区间与费用。优惠的截止日、租期和房号应逐一确认。</p>
- <h3>两个通勤目的地</h3><p>本目录使用 Bridgestone Arena，501 Broadway，Nashville, TN 37203。按 America/Chicago 的本地出发时间向 Apple Maps 查询驾车预测，秒数向上进位。早上由住宅出发，下午由 Downtown 返回。预测会受道路施工、赛事、天气与停车影响。</p><p>已取得 ${num(verifiedRoutes.length)} 个住宅地址的双向样本，其中 ${num(fullCount)} 个至少覆盖同一工作日的 08:00、08:30、09:00、17:00、17:30、18:00。严格筛选要求这六个时刻都有数据，且所有已收录预测均在所选上限内。其他记录会注明车程待核。</p><p>地图中的 ${data.areas.length} 个公共参考点各有独立地址。直线距离按挂牌标点或纠正后的街道坐标计算。「附近」表示八英里内最近的一个参考点。房源门牌严格筛选只使用房源的街道地址，单独标明的社区入口供参考。</p>
+ <h3>3 月档期与价格</h3><p>${num(dated)} 条记录有来源明确公布的 2027 年 3 月房号、起租日期或房东档期。当前报价对应挂牌当时的条件。只有获得特定起租日的房号价格，才可用作该日期的报价。已知必收月费并入金额，其他报价保留基础租金或平台起价口径。设置价格后，区间与预算有交集的记录会显示；可在详情查看实际区间与费用。租期筛选匹配来源明确列出的月数或范围，同一房号的租金可随租期变动。优惠的截止日、租期和房号应逐一确认。</p>
+ <h3>两个通勤目的地</h3><p>本目录使用 Bridgestone Arena，501 Broadway，Nashville, TN 37203。按 America/Chicago 的本地出发时间向 Apple Maps 查询驾车预测，秒数向上进位。早上由住宅出发，下午由 Downtown 返回。原采样日期与时刻可在详情查看。外部地图会按打开时的设置重新规划路线。道路施工、赛事、天气与停车会改变实际车程。</p><p>已取得 ${num(verifiedRoutes.length)} 个住宅地址的双向样本，其中 ${num(fullCount)} 个至少覆盖同一工作日的 08:00、08:30、09:00、17:00、17:30、18:00。严格筛选要求这六个时刻都有数据，且所有已收录预测均在所选上限内。其他记录会注明车程待核。</p><p>地图中的 ${data.areas.length} 个公共参考点各有独立地址。直线距离按挂牌标点或纠正后的街道坐标计算。「附近」表示八英里内最近的一个参考点。房源门牌严格筛选只使用房源的街道地址，单独标明的社区入口供参考。</p>
  <div class="source-links">${link(data.forecast.destination.locationSource, 'Downtown 终点', '')}${link(data.forecast.sourceUrl, 'Apple MapKit 预测说明', '')}<a href="music-row.html">1025 16th Ave S 的完整专页 ↗</a></div>
  <h3>房源来源与实时挂牌</h3><p>数据包括公开租赁平台、社区运营方和物业管理公司的挂牌。Google 星级与条数仅来自该地点的 Google 页面或明确注明来自 Google 的转录，历史快照会标出日期或同步状态。</p>
  <div class="source-links">${link('https://www.zillow.com/nashville-tn/rentals/', 'Zillow · Nashville', '')}${suppliers.map((s) => link(s.url, s.name, '')).join('')}</div>
@@ -701,9 +725,11 @@
   document.addEventListener('input', (ev) => {
     if (ev.target.id !== 'area-search') return;
     areaSearch = ev.target.value;
+    const caret = ev.target.selectionStart;
     drawAreas();
     const s = $('#area-search');
     s.focus({ preventScroll: true });
+    if (caret != null) s.setSelectionRange(caret, caret);
   });
   document.addEventListener('change', (ev) => {
     if (ev.target.id === 'area-limit') {
