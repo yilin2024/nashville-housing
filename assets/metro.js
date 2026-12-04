@@ -202,7 +202,11 @@
     const m = [
       ['home', stats.places, '收录地址或房源地点'],
       ['map', stats.cities, '覆盖城市与城镇'],
-      ['car', data.routes.filter((r) => r.amCount && r.pmCount).length, '有双向预测的门牌'],
+      [
+        'car',
+        data.routes.filter((r) => r.amCount && r.pmCount && r.pointKind !== 'communityEntrance').length,
+        '有双向预测的门牌',
+      ],
       ['calendar', stats.dated, '有 3 月档期的地点'],
     ];
     $('#metrics').innerHTML = m
@@ -620,7 +624,9 @@
   function showGuide() {
     dialogItem = null;
     dialogGroup = null;
-    const verifiedRoutes = data.routes.filter((r) => r.amCount && r.pmCount);
+    const verifiedRoutes = data.routes.filter(
+      (r) => r.amCount && r.pmCount && r.pointKind !== 'communityEntrance',
+    );
     const fullCount = verifiedRoutes.filter((r) => full(r) && r.pointKind !== 'communityEntrance').length;
     const citiesCount = markets.filter((m) => !/^\d+$/.test(m.name)).length;
     const zipCount = markets.filter((m) => /^\d+$/.test(m.name)).length;
