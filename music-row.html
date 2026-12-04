@@ -12,12 +12,26 @@
     <link rel="icon" href="assets/mark.svg" type="image/svg+xml" />
     <link rel="preload" href="assets/skyline.webp" as="image" />
     <link rel="preload" href="assets/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="style.css" />
-    <script defer src="data.js"></script>
-    <script defer src="assets/lease-terms.js"></script>
-    <script defer src="assets/place-labels.js"></script>
-    <script defer src="routes.js"></script>
-    <script defer src="app.js"></script>
+    <link rel="stylesheet" href="style.css?v=6abc8aa017" />
+    <link rel="stylesheet" href="assets/rental-images.css?v=e4f1d2f2ff" />
+    <style>
+      .tile-photo > .housing-image, .detail-image > .housing-image, .guide-map-thumb > .housing-image { display: block; width: 100%; height: 100%; }
+      .tile-photo .housing-image img, .detail-image .housing-image img { object-position: var(--guide-image-position, center); }
+      .guide-map-thumb { display: block; position: relative; flex: 0 0 50px; width: 50px; height: 46px; overflow: hidden; border-radius: 5px; }
+      .guide-map-thumb .housing-image img { width: 100%; height: 100%; }
+      .guide-map-thumb .image-kind { left: 0; right: 0; bottom: 0; max-width: none; padding: 2px; border-radius: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 9px; line-height: 1.2; text-align: center; }
+      .top-nav .directory-return { display: inline-flex; align-items: center; color: var(--sub); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+      @media (max-width: 590px) { .top-nav .directory-return { font-size: 12px; } }
+      @media (max-width: 485px) { .top-inner .brand > span { display: none; } }
+      @media (max-width: 420px) { .top-nav .nav-normal { display: none; } .top-nav .nav-compact { display: inline; } }
+    </style>
+    <script defer src="data.js?v=b155d4a297"></script>
+    <script defer src="assets/lease-terms.js?v=3ce8953478"></script>
+    <script defer src="assets/place-labels.js?v=5dfb2e93f4"></script>
+    <script defer src="routes.js?v=4f97ea35ea"></script>
+    <script defer src="assets/guide-photos.js?v=8dff947248"></script>
+    <script defer src="assets/rental-images.js?v=3ea8bf23a4"></script>
+    <script defer src="app.js?v=d5f6fc9930"></script>
   </head>
   <body>
     <a class="skip" href="#listings">跳到房源清单</a>
@@ -29,7 +43,7 @@
           ></a
         >
         <nav aria-label="主导航" class="top-nav">
-          <a class="nav-link" style="text-decoration: none" href="index.html">Downtown 目录</a>
+          <a class="directory-return" href="index.html">Downtown 目录</a>
           <button data-nav="browse" class="nav-link active" aria-current="page" aria-label="房源总览">
             <span class="nav-normal">房源总览</span><span class="nav-compact">房源</span>
           </button>

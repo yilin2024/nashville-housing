@@ -1,21 +1,8 @@
 'use strict';
 const homes = window.NASH_HOMES;
-const publicGuide = location.protocol !== 'file:';
-function cardImage(h) {
-  return publicGuide ? (h.coords ? 'locations/' + h.id + '.webp' : 'nashville-map.webp') : h.image;
-}
-document.addEventListener('error', (event) => {
-  const img = event.target;
-  if (!(img instanceof HTMLImageElement) || publicGuide || img.dataset.fallback) return;
-  const file = img.getAttribute('src')?.split('/').pop();
-  const home = homes.find((h) => h.image === file);
-  if (!home) return;
-  img.dataset.fallback = 'true';
-  img.src = 'assets/' + (home.coords ? 'locations/' + home.id + '.webp' : 'nashville-map.webp');
-  img.alt = home.coords ? home.name + ' 所在街道的位置图' : 'Nashville 区域图，未公开门牌';
-}, true);
-function cardImageAlt(h) {
-  return publicGuide ? (h.coords ? h.name + ' 所在街道的位置图' : 'Nashville 区域图，房东未公开门牌') : (h.photoAlt || h.name + ' 物业实景');
+function guidePhoto(home, options) {
+  const media = window.NASH_GUIDE_PHOTOS[home.id] || { name: home.name };
+  return window.NashImages.markup(media, options);
 }
 const routeData = window.NASH_ROUTES || {};
 const destination = { name: '1025 16th Ave S, Nashville, TN 37212', coords: [36.1449567, -86.793179] };
@@ -284,7 +271,7 @@ function tile(h, matchingUnits = [h]) {
       : stat === 'partial'
         ? '高峰抽查未齐'
         : '高峰通勤待核';
-  return `<article class="tile" data-id="${esc(h.id)}"><div class="tile-photo"><img src="assets/${esc(cardImage(h))}" alt="${esc(cardImageAlt(h))}" style="object-position:${esc(h.pos || 'center')}"><span class="photo-type">${icon(typeIcons[h.type])}${types[h.type]}</span>${heart(h)}</div><div class="tile-body"><div class="tile-topline"><span class="locality">${icon('pin')}${esc(h.area)}</span>${g?.score && !g.communityOnly ? `<span class="rating-chip" title="Google ${g.score}/5${g.historic ? '，历史快照' : ''}${g.count ? '，' + g.count + ' 条评价' : ''}" aria-label="Google ${g.score} 分${g.historic ? '，历史数据' : ''}">${icon('star')}${g.score.toFixed(1)}<small>${g.historic ? '历史' : 'Google'}</small></span>` : `<span class="rating-unknown">${h.type === 'house' || h.type === 'townhome' ? '未见独立评分' : 'Google 评分待核'}</span>`}</div><h3><button class="title-button" data-detail="${esc(h.id)}">${esc(h.name)}</button></h3>${facts(h)}<div class="tile-price"><strong>${priceText(h)}</strong><small>${h.priceFrom ? '起 / 月' : '/ 月'}</small><span class="price-caption">${esc(priceKind(h))}${h.march ? '' : ' · 近期报价'}</span></div><div class="tile-labels">${labels.join('')}${matchingUnits.length > 1 ? `<span class="label more-units">${matchingUnits.length} 套可选</span>` : ''}</div>${h.dealPreview ? `<div class="tile-promotion">${icon('tag')}${esc(h.dealPreview)}</div>` : ''}</div><div class="tile-foot"><span${stat === 'over' ? ' class="warn-text"' : ''}>${icon(stat === 'over' ? 'alert' : 'car')}${esc(foot)}${stat === 'over' ? ' · 超时' : ''}</span>${icon('arrow-right', 'detail-arrow')}</div></article>`;
+  return `<article class="tile" data-id="${esc(h.id)}"><div class="tile-photo" style="--guide-image-position:${esc(h.pos || 'center')}">${guidePhoto(h)}<span class="photo-type">${icon(typeIcons[h.type])}${types[h.type]}</span>${heart(h)}</div><div class="tile-body"><div class="tile-topline"><span class="locality">${icon('pin')}${esc(h.area)}</span>${g?.score && !g.communityOnly ? `<span class="rating-chip" title="Google ${g.score}/5${g.historic ? '，历史快照' : ''}${g.count ? '，' + g.count + ' 条评价' : ''}" aria-label="Google ${g.score} 分${g.historic ? '，历史数据' : ''}">${icon('star')}${g.score.toFixed(1)}<small>${g.historic ? '历史' : 'Google'}</small></span>` : `<span class="rating-unknown">${h.type === 'house' || h.type === 'townhome' ? '未见独立评分' : 'Google 评分待核'}</span>`}</div><h3><button class="title-button" data-detail="${esc(h.id)}">${esc(h.name)}</button></h3>${facts(h)}<div class="tile-price"><strong>${priceText(h)}</strong><small>${h.priceFrom ? '起 / 月' : '/ 月'}</small><span class="price-caption">${esc(priceKind(h))}${h.march ? '' : ' · 近期报价'}</span></div><div class="tile-labels">${labels.join('')}${matchingUnits.length > 1 ? `<span class="label more-units">${matchingUnits.length} 套可选</span>` : ''}</div>${h.dealPreview ? `<div class="tile-promotion">${icon('tag')}${esc(h.dealPreview)}</div>` : ''}</div><div class="tile-foot"><span${stat === 'over' ? ' class="warn-text"' : ''}>${icon(stat === 'over' ? 'alert' : 'car')}${esc(foot)}${stat === 'over' ? ' · 超时' : ''}</span>${icon('arrow-right', 'detail-arrow')}</div></article>`;
 }
 function empty(title, msg, reset = true) {
   return `<div class="empty">${icon(state.nav === 'saved' ? 'heart' : 'search')}<h3>${esc(title)}</h3><p>${esc(msg)}</p>${reset ? '<button class="secondary" data-reset>重置筛选</button>' : '<button class="secondary" data-nav="browse">浏览房源</button>'}</div>`;
@@ -549,7 +536,7 @@ function overview(h) {
   const related = other.length
     ? `<div class="related-units"><strong>同社区其他房号</strong>${other.map((unit) => `<button data-detail="${esc(unit.id)}">#${esc(unit.number)} · ${unit.beds} 室 ${unit.baths} 卫 · ${priceText(unit)}/月 ${icon('arrow-right')}</button>`).join('')}</div>`
     : '';
-  return `<div class="detail-tops"><div class="detail-image" style="--pos:${esc(h.pos || 'center')}"><img src="assets/${esc(cardImage(h))}" alt="${esc(cardImageAlt(h))}"></div><div><span class="label ${h.march ? 'march' : 'ref'}">${icon('calendar')}${h.march ? '2027 年 ' + fmtDate(h.date) + (h.dateEnd ? '起可选' : '可入住') : '3 月档期待确认'}</span><h3>${esc(h.unit)}</h3>${facts(h)}<p class="detail-note">${esc(h.address || h.publicLocation || '房东未公开门牌号')}</p></div></div>${related}
+  return `<div class="detail-tops"><div class="detail-image" style="--guide-image-position:${esc(h.pos || 'center')}">${guidePhoto(h, { details: true })}</div><div><span class="label ${h.march ? 'march' : 'ref'}">${icon('calendar')}${h.march ? '2027 年 ' + fmtDate(h.date) + (h.dateEnd ? '起可选' : '可入住') : '3 月档期待确认'}</span><h3>${esc(h.unit)}</h3>${facts(h)}<p class="detail-note">${esc(h.address || h.publicLocation || '房东未公开门牌号')}</p></div></div>${related}
  <section class="info-block"><h3>${icon('wallet')}租金与费用</h3>${money(h)}<p>${esc(h.fees)}</p>${srcs(h.priceLinks || [[h.listingLabel || '公开挂牌', h.listing]])}</section>
  <section class="info-block"><h3>${icon('calendar')}入住与租期</h3><p>${esc(h.lease)}</p>${h.availability ? `<p>${esc(h.availability)}</p>` : ''}${h.income || h.qualification ? `<p><strong>申请资格　</strong>${esc(h.income || h.qualification)}</p>` : ''}${srcs(h.termLinks)}${leaseTable(h)}${datedPrices(h)}</section>
  <section class="info-block"><h3>${icon('tag')}租金优惠</h3><p>${esc(h.deal)}</p>${srcs(h.dealLinks || [[h.listingLabel || '查看原始挂牌', h.listing]])}</section>
@@ -676,7 +663,7 @@ function showGuide() {
           'https://developer.apple.com/documentation/mapkit/mkdirections/etaresponse/expectedtraveltime',
         ],
       ]
-    )}</section><section><h3>${icon('wallet')}租金、优惠和评分</h3><p>每套使用具体起租日及所列租期的公开价格。同一房号优先展示 12 个月报价，已公布的其他租期及对应月费可在详情内展开。费用未拆分时保留挂牌口径。用量水电、停车、宠物、押金及一次性费用见各房详情。免租只有在房源和 3 月租约均符合公开条款时才标为 3 月优惠。</p><p>Google 星级与条数来自该地址的公开地点页，或明确标为 Google 来源的同步记录。旧快照单独注明，评论摘意为个别住户的反馈。独立住宅没有公开评分时会注明。房东、管理公司和租赁平台的评价各自对应不同对象。</p></section><section><h3>${icon('map')}照片与底图</h3><p>封面为 King of Hearts 于 2026 年拍摄的 Nashville 天际线，页面展示时做了裁切和遮罩。详情内可打开原始挂牌查看实景照片。街道、水域和校园边界采用美国人口普查局 2025 年 TIGER/Line 数据。地图标点对应公开地址，驾车预测来自各房源的路线页。</p>${srcs(
+    )}</section><section><h3>${icon('wallet')}租金、优惠和评分</h3><p>每套使用具体起租日及所列租期的公开价格。同一房号优先展示 12 个月报价，已公布的其他租期及对应月费可在详情内展开。费用未拆分时保留挂牌口径。用量水电、停车、宠物、押金及一次性费用见各房详情。免租只有在房源和 3 月租约均符合公开条款时才标为 3 月优惠。</p><p>Google 星级与条数来自该地址的公开地点页，或明确标为 Google 来源的同步记录。旧快照单独注明，评论摘意为个别住户的反馈。独立住宅没有公开评分时会注明。房东、管理公司和租赁平台的评价各自对应不同对象。</p></section><section><h3>${icon('map')}照片与底图</h3><p>封面为 King of Hearts 于 2026 年拍摄的 Nashville 天际线，页面展示时做了裁切和遮罩。卡片中的图片标明挂牌、社区实景或航拍，详情中可打开来源查看原图。街道、水域和校园边界采用美国人口普查局 2025 年 TIGER/Line 数据。地图标点对应公开地址，驾车预测来自各房源的路线页。</p>${srcs(
       [
         [
           '城市摄影原图',
@@ -826,7 +813,7 @@ function drawMap(list) {
   const known = list.filter((h) => pinFor(h));
   const withheld = list.length - known.length;
   if (mapSelected !== 'work' && !list.some((h) => h.id === mapSelected)) mapSelected = null;
-  results.innerHTML = `<div class="map-layout"><div class="map-frame" id="map-frame" tabindex="0" role="region" aria-label="房源地图，可使用方向键平移，加减键缩放"><div class="map-world" id="map-world"><img src="assets/nashville-map.webp" alt="Nashville 街道底图" draggable="false"><img class="district-layer" src="assets/district-map.webp" alt="" draggable="false" style="left:${((271265 - mapSource.left) / mapSource.width) * 100}%;top:${((411065 - mapSource.top) / mapSource.height) * 100}%;width:${(480 / mapSource.width) * 100}%;height:${(360 / mapSource.height) * 100}%"></div><div class="map-controls"><button data-zoom="in" aria-label="放大地图">+</button><button data-zoom="out" aria-label="缩小地图">−</button><button data-zoom="fit" aria-label="显示所有房源">${icon('target')}</button></div><div class="map-credit">底图 <a href="https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2025.html" target="_blank" rel="noopener noreferrer">U.S. Census Bureau · TIGER/Line</a></div><div id="map-popup"></div></div><div class="map-list">${list.map((h) => `<div class="map-list-row" data-map-row="${h.id}"><button ${pinFor(h) ? `data-locate="${h.id}"` : `data-detail="${h.id}"`} aria-label="${esc(h.name)} ${pinFor(h) ? '在地图定位' : '查看详情'}"><img src="assets/${esc(cardImage(h))}" alt=""><span><strong>${esc(h.name)}</strong><small>${priceText(h)} · ${driveSummary(h)}</small></span></button><button class="map-detail-link" data-detail="${h.id}">查看详情 ↗</button></div>`).join('')}</div></div>${withheld ? `<p class="map-missing">${withheld} 处仅公开街区的房源列在旁边，未放置地图标记。</p>` : ''}`;
+  results.innerHTML = `<div class="map-layout"><div class="map-frame" id="map-frame" tabindex="0" role="region" aria-label="房源地图，可使用方向键平移，加减键缩放"><div class="map-world" id="map-world"><img src="assets/nashville-map.webp" alt="Nashville 街道底图" draggable="false"><img class="district-layer" src="assets/district-map.webp" alt="" draggable="false" style="left:${((271265 - mapSource.left) / mapSource.width) * 100}%;top:${((411065 - mapSource.top) / mapSource.height) * 100}%;width:${(480 / mapSource.width) * 100}%;height:${(360 / mapSource.height) * 100}%"></div><div class="map-controls"><button data-zoom="in" aria-label="放大地图">+</button><button data-zoom="out" aria-label="缩小地图">−</button><button data-zoom="fit" aria-label="显示所有房源">${icon('target')}</button></div><div class="map-credit">底图 <a href="https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2025.html" target="_blank" rel="noopener noreferrer">U.S. Census Bureau · TIGER/Line</a></div><div id="map-popup"></div></div><div class="map-list">${list.map((h) => `<div class="map-list-row" data-map-row="${h.id}"><button ${pinFor(h) ? `data-locate="${h.id}"` : `data-detail="${h.id}"`} aria-label="${esc(h.name)} ${pinFor(h) ? '在地图定位' : '查看详情'}"><span class="guide-map-thumb">${guidePhoto(h, { compact: true })}</span><span><strong>${esc(h.name)}</strong><small>${priceText(h)} · ${driveSummary(h)}</small></span></button><button class="map-detail-link" data-detail="${h.id}">查看详情 ↗</button></div>`).join('')}</div></div>${withheld ? `<p class="map-missing">${withheld} 处仅公开街区的房源列在旁边，未放置地图标记。</p>` : ''}`;
   const frame = $('#map-frame'),
     world = $('#map-world'),
     points = [project(destination.coords), ...known.map((h) => project(pinFor(h)))];

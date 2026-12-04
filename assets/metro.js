@@ -50,7 +50,10 @@
   $$('[data-ico]').forEach((n) => (n.outerHTML = icon(n.dataset.ico)));
   const items = data.rows.map((a) =>
     Object.fromEntries(
-      data.fields.map((k, i) => [k, a[i] == null ? null : i < data.stringCount ? data.strings[a[i]] : a[i]]),
+      data.fields.map((k, i) => [
+        k,
+        a[i] == null ? null : i < data.stringCount ? data.strings[a[i]] : a[i],
+      ]),
     ),
   );
   data.rows = null;
@@ -64,9 +67,10 @@
     building: '多户社区',
     other: '房型待核',
   };
-  const typeIcon = (t) => (t === 'house' ? 'home' : t === 'duplex' || t === 'townhome' ? 'town' : 'building');
+  const typeIcon = (t) =>
+    t === 'house' ? 'home' : t === 'duplex' || t === 'townhome' ? 'town' : 'building';
   const defaults = {
-    view: 'browse',
+    view: 'map',
     q: '',
     city: '',
     type: '',
@@ -97,7 +101,8 @@
             ? Math.max(1, Number.parseInt(v) || 1)
             : v;
     }
-  if (!['browse', 'areas', 'saved'].includes(state.view)) state.view = 'browse';
+  if (!['map', 'rank', 'browse', 'areas', 'saved'].includes(state.view)) state.view = 'map';
+  if (!params.has('view') && params.size > 0 && !params.has('listing')) state.view = 'browse';
   if (location.hash === '#regions') state.view = 'areas';
   if (location.hash === '#saved') state.view = 'saved';
   const isKnownTotal = (r) => /已含|含已知|含必收|合计|加上物业公布|含当时已知/.test(r.priceBasis || '');
@@ -190,7 +195,15 @@
     const u = new URL(location.href);
     const search = new URLSearchParams();
     for (const [k, v] of Object.entries(state))
-      if (v !== defaults[k] && v !== '' && v != null) search.set(k, typeof v === 'boolean' ? Number(v) : v);
+      if (
+        (v !== defaults[k] ||
+          (k === 'view' &&
+            v === 'map' &&
+            Object.keys(defaults).some((k) => k !== 'view' && state[k] !== defaults[k]))) &&
+        v !== '' &&
+        v != null
+      )
+        search.set(k, typeof v === 'boolean' ? Number(v) : v);
     if (detailId) search.set('listing', detailId);
     u.search = search.toString();
     u.hash = '';
@@ -298,7 +311,11 @@
       (state.type === 'apt' ? !['building', 'apartment'].includes(r.type) : r.type !== state.type)
     )
       return false;
-    if ((state.march && !r.march) || (state.rated && !r.googleRating) || (state.special && !r.special))
+    if (
+      (state.march && !r.march) ||
+      (state.rated && !placeReviews.has(r.placeKey)) ||
+      (state.special && !r.special)
+    )
       return false;
     if (!leaseIncludes(r, state.term) || (state.threefree && !advertisesThreeMonths(r))) return false;
     if (!filterRange(state.beds, r.bedsMin, r.bedsMax) || !filterRange(state.baths, r.bathsMin, r.bathsMax))
@@ -311,7 +328,12 @@
       return false;
     const route = exact(r);
     if (state.strict && (!full(route) || route.pointKind === 'communityEntrance')) return false;
-    if (+state.limit > 0 && route && route.pointKind !== 'communityEntrance' && peakMax(route) > +state.limit)
+    if (
+      +state.limit > 0 &&
+      route &&
+      route.pointKind !== 'communityEntrance' &&
+      peakMax(route) > +state.limit
+    )
       return false;
     return tokens.every((t) => searchable(r).includes(t));
   }
@@ -349,6 +371,28 @@
       a.name.localeCompare(b.name)
     );
   }
+  function groupReview(members) {
+    let best = null;
+    for (const row of members) {
+      if (!(row.googleRating > 0 && row.googleRating <= 5 && row.reviewSource)) continue;
+      if (
+        !best ||
+        (row.ratingAsOf || '') > (best.ratingAsOf || '') ||
+        (row.ratingAsOf === best.ratingAsOf && best.googleCount == null && row.googleCount != null)
+      )
+        best = row;
+    }
+    return best;
+  }
+  const placeReviews = new Map();
+  for (const row of items) {
+    if (!row.googleRating || !row.reviewSource) continue;
+    placeReviews.set(row.placeKey, groupReview([placeReviews.get(row.placeKey), row].filter(Boolean)));
+  }
+  function compareReviews(a, b) {
+    if (!a || !b) return a ? -1 : b ? 1 : 0;
+    return b.googleRating - a.googleRating || (b.googleCount ?? -1) - (a.googleCount ?? -1);
+  }
   function filtered() {
     const tokens = state.q.trim().normalize('NFKC').toLowerCase().split(/\s+/).filter(Boolean);
     const groups = new Map();
@@ -357,74 +401,257 @@
       if (!groups.has(r.placeKey)) groups.set(r.placeKey, []);
       groups.get(r.placeKey).push(r);
     }
-    const arr = Array.from(groups, ([key, members]) => {
+    const arr = [];
+    for (const [key, members] of groups) {
+      const review = placeReviews.get(key);
+      if (state.view === 'rank' && !review) continue;
       members.sort(prioritise);
-      return { key, members, lead: members[0] };
-    });
+      const cheapest = members.reduce((a, b) => (valueSort(a, b, 'priceMin') > 0 ? b : a));
+      const from =
+        cheapest.priceFrom || members.some((r) => r.priceMin != null && r.priceMin !== cheapest.priceMin);
+      arr.push({ key, members, lead: members[0], cheapest, from, review });
+    }
+    const byRating = state.view === 'rank' || state.sort === 'rating';
     arr.sort(
       (a, b) =>
-        ranked(a.lead, b.lead) || a.lead.name.localeCompare(b.lead.name) || a.key.localeCompare(b.key),
+        (byRating ? compareReviews(a.review, b.review) : ranked(a.lead, b.lead)) ||
+        (byRating ? a.review?.ratingName || a.lead.name : a.lead.name).localeCompare(
+          byRating ? b.review?.ratingName || b.lead.name : b.lead.name,
+        ) ||
+        a.key.localeCompare(b.key),
     );
-    groupMap = new Map(arr.map((g) => [g.lead.id, g]));
+    groupMap = new Map(arr.flatMap((g) => g.members.map((r) => [r.id, g])));
     return arr;
   }
-  function rentCard(g) {
-    const r = g.lead,
-      rt = exact(r),
-      hasBoth = rt?.amCount && rt?.pmCount,
-      focus = nearArea(r);
-    const drive = hasBoth
-      ? `早 ${bounds(rt.amMin, rt.amMax)} · 晚 ${bounds(rt.pmMin, rt.pmMax)} 分`
-      : rt
-        ? '门牌样本不全'
-        : '此地址车程待核';
-    const support = rt
-      ? `${rt.pointKind === 'communityEntrance' ? '社区入口' : '此地址'} · ${rt.sampleCount} 个出发时刻`
-      : focus
-        ? '可查附近参考点'
-        : '可在地图查路线';
-    const budgetNote =
-      r.priceMin == null
-        ? '请查看来源'
-        : isKnownTotal(r)
-          ? '含已知固定月费'
-          : r.priceBasis?.includes('基础') || r.priceBasis?.includes('基本')
-            ? '基础月租，费用另核'
-            : '挂牌月租，费用见详情';
-    return `<article class="rental"><div class="name-cell"><div class="type-mini">${icon(typeIcon(r.type))}${e(typeNames[r.type] || '住宅')}${r.unit ? `<span class="unit" title="${e(r.unit)}">${e(r.unit)}</span>` : ''}${r.march ? '<span class="march-chip">3 月有档期</span>' : ''}</div>
- <h3><button data-listing="${r.id}">${e(r.name)} <span class="open-arrow" aria-hidden="true">↗</span></button></h3><div class="listing-sub"><span>${e(r.city)}</span><span>${e(room(r))}</span></div><div class="row-location">${e(distance(r))}${g.members.length > 1 ? ` · <button class="quote-link" data-listing="${r.id}">${num(g.members.length)} 条记录</button>` : ''}</div></div>
- <div class="price-cell"><div class="money">${e(price(r))}</div><span class="price-caption">${budgetNote}</span></div><div class="drive-cell"><div class="drive-main ${hasBoth ? '' : 'pending'}">${e(drive)}</div><span class="drive-caption">${e(support)}</span></div>
- <button class="fav" data-fave="${r.id}" aria-label="${isSaved(r) ? '取消收藏' : '收藏'} ${e(r.name)} ${e(r.unit || '')}" aria-pressed="${isSaved(r)}">${icon('heart')}</button></article>`;
+  function photo(r, details = false, priority = false) {
+    return window.NashImages.markup(
+      {
+        name: r.name,
+        photo: r.photo != null ? data.photos[r.photo] : null,
+        aerialId: r.aerialId,
+        aerialArea: r.aerialArea || (r.pinKind === 'published' ? '挂牌位置周边航拍' : ''),
+      },
+      { details, priority },
+    );
+  }
+  function groupRent(g) {
+    const r = g.cheapest;
+    return (
+      money(r.priceMin) +
+      (r.priceMin != null && (g.from || (r.priceMax != null && r.priceMax > r.priceMin)) ? ' 起' : '')
+    );
+  }
+  function reviewDate(r) {
+    if (!r.ratingAsOf) return '快照日期待核';
+    const label = { google: 'Google 核查', capture: '评分快照', update: '页面更新', seen: '网页核查' };
+    return (label[r.ratingDateKind] || '快照') + ' ' + r.ratingAsOf;
+  }
+  function reviewHistory(r) {
+    const alternatives = data.reviewHistory?.[r.placeKey] || [];
+    if (!alternatives.length) return '';
+    return `<details><summary>查看其他 ${alternatives.length} 条同址评分出处</summary>${alternatives
+      .map(
+        ([score, count, date, kind, source]) =>
+          `<p><b>${Number(score).toFixed(1)} / 5 · ${num(count)} 条</b> · ${e(reviewDate({ ratingAsOf: date, ratingDateKind: kind }))} ${link(source, '打开出处')}</p>`,
+      )
+      .join('')}</details>`;
+  }
+  function ratingBadge(r) {
+    return r
+      ? `<span class="rating-mark"><span aria-hidden="true">★</span> <b>${Number(r.googleRating).toFixed(1)}</b> <span>Google · ${r.googleCount == null ? '条数待核' : num(r.googleCount) + ' 条'}</span></span>`
+      : '';
+  }
+  function rentCard(g, options = {}) {
+    const r = options.forMap ? g.cheapest : g.lead;
+    const route = exact(r),
+      rating = g.review;
+    const drive =
+      route?.amCount && route?.pmCount
+        ? `${route.pointKind === 'communityEntrance' ? '入口' : '门牌'} · 早 ${bounds(route.amMin, route.amMax)} / 晚 ${bounds(route.pmMin, route.pmMax)} 分`
+        : '门牌高峰车程待核';
+    const title = options.rank != null && rating?.ratingName ? rating.ratingName : r.name;
+    const pin = Number.isFinite(r.mapLat);
+    const rank =
+      options.rank != null
+        ? `<span class="rank-overlay"><span class="rank-number" aria-label="第 ${options.rank} 名">#${options.rank}</span><span class="rank-score">★ ${Number(rating.googleRating).toFixed(1)} · ${rating.googleCount == null ? '评论数待核' : num(rating.googleCount) + ' 条评论'}</span></span>`
+        : '';
+    const evidence =
+      options.rank != null && rating
+        ? `<div class="review-evidence"><span>${e(reviewDate(rating))}</span>${link(rating.reviewSource, '评分出处', '')}${google(rating) && google(rating) !== rating.reviewSource ? link(google(rating), 'Google Maps', '') : ''}</div>`
+        : '';
+    const budgetNote = isKnownTotal(r) ? '含已知固定费' : '费用见详情';
+    const sourceLink = `<a class="card-source" href="${url(r.aerialId ? window.NashImages.aerialSource : data.photos[r.photo]?.[1])}" target="_blank" rel="noopener noreferrer" aria-label="${e(title)} 图片出处">图源 ↗</a>`;
+    return `<article class="rental home-card${options.rank != null ? ' ranked-card' : ''}" data-property="${e(g.key)}">
+      <div class="home-visual"><button class="picture-action" data-listing="${r.id}" aria-label="查看 ${e(title)} 的房源详情">${photo(r, false, options.priority)}</button>${rank}
+      <button class="fav" data-fave="${r.id}" aria-label="${isSaved(r) ? '取消收藏' : '收藏'} ${e(title)}" aria-pressed="${isSaved(r)}">${icon('heart')}</button></div>
+      <div class="home-body"><div class="home-topline"><span>${e(typeNames[r.type] || '住宅')} · ${e(r.city)}</span>${r.march ? '<span class="march-chip">3 月有档期</span>' : ''}</div>
+      <h3><button data-listing="${r.id}">${e(title)} <span class="open-arrow" aria-hidden="true">↗</span></button></h3>
+      <div class="home-price"><strong>${e(options.forMap ? groupRent(g) : price(r))}</strong>${r.priceMin != null ? '<small>/ 月</small>' : ''}</div>
+      <div class="home-facts">${e(room(r))}${r.unit ? ' · ' + e(r.unit) : ''}</div>
+      ${ratingBadge(rating)}${evidence}
+      <div class="home-meta">${options.rank != null ? e(drive) : e(distance(r)) + ' · ' + e(drive)}</div>
+      <div class="home-foot"><span>${g.members.length > 1 ? num(g.members.length) + ' 条报价' : e(r.priceMin == null ? '价格待核' : budgetNote)} · ${sourceLink}</span>${options.forMap && pin ? `<button data-locate-home="${g.lead.id}">${icon('target')} 地图定位</button>` : `<button data-listing="${r.id}">查看详情 ↗</button>`}</div></div></article>`;
+  }
+  function pager(total, page, size, attr = 'page') {
+    if (!total) return '';
+    const start = (page - 1) * size;
+    return `<div class="pagebar"><span>第 ${num(start + 1)}–${num(Math.min(start + size, total))} 处，共 ${num(total)} 处</span><span><button data-${attr}="-1" ${page <= 1 ? 'disabled' : ''}>上一页</button><button data-${attr}="1" ${page * size >= total ? 'disabled' : ''}>下一页</button></span></div>`;
+  }
+  function areaChip() {
+    const area = state.near === '' ? null : data.areas[Number(state.near)];
+    return area
+      ? `<div class="note-box">附近区域参考点 · ${e(area.area)} <button class="textbtn" data-act="clear-area">清除区域</button></div>`
+      : '';
+  }
+  function emptyResults() {
+    return `<div class="empty"><h3>${state.view === 'saved' ? '没有符合当前条件的收藏' : state.view === 'rank' ? '这些条件下暂无可核实的 Google 评分' : '没有符合这些条件的收录'}</h3><p>${state.view === 'saved' ? '调整筛选，或点击房源上的爱心保存报价。' : '可以调整预算、卧卫或通勤条件。'}</p><button class="secondary" data-act="reset">清除筛选</button></div>`;
   }
   function drawListings() {
     const groups = filtered(),
-      quotes = groups.reduce((sum, g) => sum + g.members.length, 0),
+      quotes = groups.reduce((n, g) => n + g.members.length, 0),
       size = 24;
+    const rank = state.view === 'rank';
     pages = Math.max(1, Math.ceil(groups.length / size));
     state.page = Math.min(pages, Math.max(1, state.page));
-    $('#view-title').textContent = state.view === 'saved' ? '我的收藏' : '浏览房源';
-    $('#count-line').textContent =
-      `${num(groups.length)} 处地点 · ${num(quotes)} 条记录${state.strict ? ' · 门牌六时刻已核' : ' · 含车程待核候选'}`;
-    const selected = state.near === '' ? null : data.areas[Number(state.near)];
-    const chip = selected
-      ? `<div class="note-box">附近区域参考点 · ${e(selected.area)} <button class="textbtn" data-act="clear-area">清除区域</button></div>`
-      : '';
-    if (!groups.length) {
-      $('#results').innerHTML =
-        chip +
-        `<div class="empty"><h3>${state.view === 'saved' ? '没有符合当前条件的收藏' : '没有符合这些条件的收录'}</h3><p>${state.view === 'saved' ? '可调整筛选，或在房源旁点击爱心保存具体报价。' : '可放宽预算、卧卫或通勤核查条件。'}</p><button class="secondary" data-act="reset">清除筛选</button></div>`;
-      $('#pager').innerHTML = '';
-      return;
-    }
+    $('#view-title').textContent = rank
+      ? 'Google Maps 评分榜'
+      : state.view === 'saved'
+        ? '我的收藏'
+        : '房源目录';
+    $('#count-line').textContent = rank
+      ? `${num(groups.length)} 处有评分的地点 · 星级从高到低，同分按评论数排序`
+      : `${num(groups.length)} 处地点 · ${num(quotes)} 条记录 · ${state.strict ? '门牌六时刻已核' : '含车程待核候选'}`;
     const start = (state.page - 1) * size;
     $('#results').innerHTML =
-      chip +
-      `<div class="table"><div class="table-head" aria-hidden="true"><span>房源及户型</span><span>每月报价</span><span>Downtown 高峰车程</span><span></span></div>${groups
+      areaChip() +
+      (groups.length
+        ? `<div class="home-grid${rank ? ' rank-grid' : ''}">${groups
+            .slice(start, start + size)
+            .map((g, i) => rentCard(g, { priority: i < 3, rank: rank ? start + i + 1 : null }))
+            .join('')}</div>`
+        : emptyResults());
+    $('#pager').innerHTML = pager(groups.length, state.page, size);
+  }
+
+  let rentalMap = null,
+    pinnedId = null,
+    mapGroups = [],
+    mapBounds = null,
+    railPage = 1;
+  let railWithin = true,
+    mapFilterSignature = null,
+    mapSort = null;
+  function inViewport(g) {
+    const { mapLat: lat, mapLon: lon } = g.lead,
+      b = mapBounds;
+    return (
+      lat != null &&
+      lon != null &&
+      (!b || (lon >= b.west && lon <= b.east && lat >= b.south && lat <= b.north))
+    );
+  }
+  function showMapSelection(id, focus = false) {
+    const g = groupMap.get(id),
+      preview = $('#rental-preview');
+    if (!preview || !g) return;
+    pinnedId = g.lead.id;
+    const r = g.cheapest;
+    if (focus) rentalMap?.select(pinnedId, { focus: true });
+    preview.hidden = false;
+    preview.innerHTML = `<div class="selection-thumb">${photo(r)}</div><div class="selection-info"><small>${r.pinKind === 'entrance' ? '社区入口参考' : r.pinKind === 'shared' ? '多个门牌共用挂牌标点' : r.pinKind === 'published' ? '挂牌方标点' : '已核街道位置'} · ${e(r.city)}</small><strong><button data-listing="${r.id}">${e(r.name)}</button></strong><span>${e(groupRent(g))} · ${e(room(r))}</span></div><button class="selection-open" data-listing="${r.id}">详情 ↗</button><button class="selection-close" data-act="unpin" aria-label="收起房源预览">×</button>`;
+    if (focus && !matchMedia('(min-width:841px)').matches)
+      $('#property-canvas').scrollIntoView({ block: 'center' });
+  }
+  function drawRail() {
+    const rail = $('#property-rail');
+    if (!rail) return;
+    const visible = railWithin ? mapGroups.filter(inViewport) : mapGroups;
+    const size = 12,
+      total = visible.length;
+    railPage = Math.max(1, Math.min(railPage, Math.ceil(total / size)));
+    const start = (railPage - 1) * size;
+    $('#rail-total').textContent = num(total) + ' 处';
+    $('#rail-shortcut').textContent = '查看 ' + num(total) + ' 处房源 ↓';
+    $('#viewport-only').checked = railWithin;
+    rail.innerHTML =
+      visible
         .slice(start, start + size)
-        .map(rentCard)
-        .join('')}</div>`;
-    $('#pager').innerHTML =
-      `<div class="pagebar"><span>第 ${num(start + 1)}–${num(Math.min(start + size, groups.length))} 处，共 ${num(groups.length)} 处</span><span><button data-page="-1" ${state.page <= 1 ? 'disabled' : ''}>上一页</button><button data-page="1" ${state.page >= pages ? 'disabled' : ''}>下一页</button></span></div>`;
+        .map((g, i) => rentCard(g, { forMap: true, priority: i < 3 }))
+        .join('') ||
+      `<div class="rail-empty"><strong>${mapGroups.length ? '此范围暂无符合条件的地点' : '暂无符合条件的房源'}</strong><button class="textbtn" data-act="${mapGroups.length ? 'whole-map' : 'reset'}">${mapGroups.length ? '查看全部筛选结果' : '清除筛选'}</button></div>`;
+    $('#rail-pager').innerHTML = pager(total, railPage, size, 'rail-page');
+  }
+  function drawRentalMap() {
+    const groups = filtered(),
+      points = [];
+    for (const g of groups) {
+      const r = g.cheapest;
+      if (!Number.isFinite(r.mapLat) || !Number.isFinite(r.mapLon)) continue;
+      points.push({
+        id: g.lead.id,
+        name: r.name,
+        lat: r.mapLat,
+        lon: r.mapLon,
+        price: r.priceMin,
+        priceFrom: g.from,
+        priceMax: r.priceMax,
+        subtitle: [
+          r.address,
+          r.pinKind === 'entrance' ? '社区入口参考' : r.pinKind === 'shared' ? '挂牌方共用标点' : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      });
+    }
+    mapGroups = groups;
+    $('#view-title').textContent = '房源价格地图';
+    $('#count-line').textContent =
+      `${num(points.length)} 处可定位 · ${num(groups.length - points.length)} 处门牌待核 · ${state.strict ? '门牌六时刻已核' : '含高峰车程待核候选'}`;
+    $('#pager').innerHTML = '';
+    const signature = Object.entries(state)
+      .filter(([k]) => !['view', 'sort', 'page'].includes(k))
+      .map(([k, v]) => k + '=' + v)
+      .join('&');
+    if (!rentalMap) {
+      $('#results').innerHTML =
+        `<div id="map-area-chip"></div><div class="atlas-layout"><div class="atlas-left"><div class="atlas-hint"><span>每个标签显示组内最低挂牌月租，点击可查各处报价。</span><button id="rail-shortcut" data-act="to-rail"></button></div><div class="map-shell"><div id="property-canvas"></div><div id="rental-preview" class="selection-preview" hidden></div></div></div><section class="atlas-rail" aria-labelledby="rail-title"><header class="rail-heading"><h3 id="rail-title">地图房源 <b id="rail-total"></b></h3><label><input type="checkbox" id="viewport-only" checked> 仅当前地图范围</label></header><div class="rail-scroll"><div id="property-rail"></div><div id="rail-pager"></div></div></section></div>`;
+      pinnedId = null;
+      mapBounds = null;
+      railPage = 1;
+      const hasFilters = Object.keys(defaults).some(
+        (k) => !['view', 'sort', 'page'].includes(k) && state[k] !== defaults[k],
+      );
+      rentalMap = window.NashRentalMap.mount($('#property-canvas'), {
+        places: points,
+        initialView: hasFilters ? 'fit' : 'downtown',
+        onSelect: (id) => showMapSelection(id),
+        onViewChange: ({ bounds }) => {
+          if (!$('#property-rail')) return;
+          const changedBounds =
+            !mapBounds ||
+            ['west', 'south', 'east', 'north'].some((k) => Math.abs(mapBounds[k] - bounds[k]) > 0.000001);
+          mapBounds = bounds;
+          if (changedBounds && railWithin) {
+            railPage = 1;
+            drawRail();
+          }
+        },
+      });
+    } else if (mapFilterSignature !== signature) {
+      pinnedId = null;
+      $('#rental-preview').hidden = true;
+      railPage = 1;
+      rentalMap.setPlaces(points, { fit: true });
+    }
+    if (mapFilterSignature === signature && mapSort !== null && mapSort !== state.sort) {
+      rentalMap.setPlaces(points);
+      railPage = 1;
+    }
+    mapSort = state.sort;
+    mapFilterSignature = signature;
+    $('#map-area-chip').innerHTML = areaChip();
+    if (pinnedId && groupMap.has(pinnedId)) showMapSelection(pinnedId);
+    drawRail();
   }
   function maps(r, back = false) {
     const ad = /^\d+\s/.test(r.address || '') || /\bTN\s+\d{5}/.test(r.address || '') ? r.address : null;
@@ -442,7 +669,7 @@
     if (!r.address || !/\bTN\b/.test(r.address)) return '';
     return (
       'https://www.google.com/maps/search/?' +
-      new URLSearchParams({ api: '1', query: r.name + ' ' + r.address })
+      new URLSearchParams({ api: '1', query: (r.ratingName || r.name) + ' ' + r.address })
     );
   }
   function sampleTable(rt) {
@@ -506,20 +733,21 @@
     const ref = ar
       ? `<details><summary>附近参考点 · ${e(ar.area)}（距房源标点 ${num(r.nearMi)} mi）</summary><p>${e(ar.name)}，${e(ar.address)}。以下预测适用于这个公共地点。</p>${summarizeRoute(ar)}${sampleTable(ar)}${link(ar.sourceUrl, '参考点路线')}</details>`
       : '';
-    const rating = r.googleRating
-      ? `<b>${Number(r.googleRating).toFixed(1)} / 5${r.googleCount != null ? ' · ' + num(r.googleCount) + ' 条' : ''}${r.historic ? ' · 历史快照' : ''}</b>。${e(r.reviewNote || '')}`
+    const review = placeReviews.get(r.placeKey) || r;
+    const rating = review.googleRating
+      ? `<b>${Number(review.googleRating).toFixed(1)} / 5${review.googleCount != null ? ' · ' + num(review.googleCount) + ' 条评论' : ''}</b>。${e(reviewDate(review))}。${e(review.reviewNote || '')}`
       : e(r.reviewNote || '尚无此地址可核对的 Google 星级与评论数。');
     const basis = r.priceBasis || '费用口径待核';
     const dateSection = r.legacy
       ? `<a class="secondary" href="music-row.html#unit-${e(r.legacy)}">房号原始核查与 Music Row 通勤 ↗</a>`
       : '';
     launch(
-      `<div class="dialog-head"><div><div class="type-mini">${icon(typeIcon(r.type))}${e(typeNames[r.type])} · ${e(r.city)}</div><h2 id="dialog-title">${e(r.name)}</h2><p>${e(r.address || '门牌待公开')}</p></div>${closeBtn()}</div><div class="dialog-content">${r.addressNote ? `<p class="note-box">${e(r.addressNote)} ${link(r.addressSource, '核对地址')}</p>` : ''}${select}<div class="detail-facts"><div><small>${isKnownTotal(r) ? '含已知固定费 / 月' : r.priceMin == null ? '月价待核' : '挂牌租金 / 月'}</small><strong>${e(price(r))}</strong></div><div><small>户型</small><strong>${e(room(r))}</strong></div><div><small>距 Downtown</small><strong>${e(distance(r))}</strong></div></div>
+      `<div class="dialog-head"><div><div class="type-mini">${icon(typeIcon(r.type))}${e(typeNames[r.type])} · ${e(r.city)}</div><h2 id="dialog-title">${e(r.name)}</h2><p>${e(r.address || '门牌待公开')}</p></div>${closeBtn()}</div><div class="dialog-content"><div class="detail-photo">${photo(r, true)}</div><p class="detail-position">${e(r.mapLat == null ? '仅显示公开区域，门牌位置待核。' : { street: '地图位置已核对到街道地址。', municipal: '地图位置采用公共地址资料。', entrance: '地图位置对应社区入口。', shared: '地图位置对应挂牌方为多个门牌提供的共用标点。', published: '地图位置采用挂牌方公布的标点。' }[r.pinKind] || '地图位置采用公开标点。')}</p>${r.addressNote ? `<p class="note-box">${e(r.addressNote)} ${link(r.addressSource, '核对地址')}</p>` : ''}${select}<div class="detail-facts"><div><small>${isKnownTotal(r) ? '含已知固定费 / 月' : r.priceMin == null ? '月价待核' : '挂牌租金 / 月'}</small><strong>${e(price(r))}</strong></div><div><small>户型</small><strong>${e(room(r))}</strong></div><div><small>距 Downtown</small><strong>${e(distance(r))}</strong></div></div>
  <div class="actions">${link(r.source, '查看原始挂牌', 'primary')}<button class="secondary" data-fave="${r.id}" aria-pressed="${isSaved(r)}">${icon('heart')}${isSaved(r) ? '已收藏这条记录' : '收藏这条记录'}</button></div>
  <section class="detail-section"><h3>租金、房号与租约</h3><p>${e([r.plan, r.unit, r.sqft ? num(r.sqft) + ' 平方英尺' : ''].filter(Boolean).join(' · '))}</p><p>${e(basis)}。${e(r.fees || '')}</p><p><b>租期</b>　${e(r.lease || '来源尚未披露具体月数。')}</p>${r.income ? `<p><b>资格条件</b>　${e(r.income)}</p>` : ''}</section>
  <section class="detail-section"><h3>2027 年 3 月入住与优惠</h3><p>${timeline}</p><p><b>搬入优惠</b>　${e(r.offer || '尚无可核对的优惠条款。')}${r.special ? ' 3 月该房号能否享受，以书面报价为准。' : ''}</p></section>
  <section class="detail-section"><h3>Downtown 早晚驾车</h3>${current}${ref}<div>${link(maps(r), 'Google 地图去程')}${link(maps(r, true), 'Google 地图返程')}</div></section>
- <section class="detail-section"><h3>Google 评价</h3><p>${rating}</p>${link(google(r), 'Google 地点与最新评论')}${r.reviewSource && r.reviewSource !== google(r) ? link(r.reviewSource, '评分出处') : ''}</section>
+ <section class="detail-section"><h3>Google 评价</h3>${review.ratingName && review.ratingName !== r.name ? `<p>Google 地点 · ${e(review.ratingName)}</p>` : ''}<p>${rating}</p>${link(google(review), '打开 Google Maps')}${review.reviewSource && review.reviewSource !== google(review) ? link(review.reviewSource, '评分出处') : ''}${reviewHistory(r)}</section>
  <section class="detail-section"><h3>挂牌来源</h3><p>${e(r.sourceName)} · 2026 年 12 月 4 日核查。档期、价格和优惠会随房号和签约时间变化。</p>${dateSection}</section></div>`,
       focus,
     );
@@ -581,7 +809,7 @@
       })
       .join('');
     const destVisible = dx >= 0 && dx <= 100 && dy >= 0 && dy <= 100;
-    return `<div class="region-map" aria-label="Nashville 周边公共参考点地理位置"><img class="geo-base" src="assets/metro-map.webp" alt="" width="1132" height="1044" style="left:${left}%;top:${top}%;width:${100 * mapZoom}%;height:${100 * mapZoom}%">${pinMarkup}${destVisible ? `<span class="map-destination" style="left:${dx}%;top:${dy}%">${icon('pin')}<span>Downtown</span></span>` : ''}${grouped ? `<button class="map-group" style="left:${dx}%;top:${dy}%" data-map-scale="core" aria-label="放大查看市区 ${grouped} 个参考点">市区 · ${grouped} 处 ＋</button>` : ''}<div class="map-controls"><button data-map-scale="in" ${mapZoom >= 5 ? 'disabled' : ''} aria-label="放大区域地图">＋</button><button data-map-scale="out" ${mapZoom <= 1 ? 'disabled' : ''} aria-label="缩小区域地图">−</button><button data-map-scale="fit" aria-label="显示全区域">${icon('target')}</button></div><span class="map-key">道路与水域 · U.S. Census Bureau</span></div>`;
+    return `<div class="region-map" aria-label="Nashville 周边公共参考点地理位置"><img class="geo-base" src="assets/metro-map.webp" alt="" width="1132" height="1044" style="left:${left}%;top:${top}%;width:${100 * mapZoom}%;height:${100 * mapZoom}%">${pinMarkup}${destVisible ? `<span class="map-destination" style="left:${dx}%;top:${dy}%">${icon('pin')}<span>Downtown</span></span>` : ''}${grouped ? `<button class="map-group" style="left:${dx}%;top:${dy}%" data-map-scale="core" aria-label="放大查看市区 ${grouped} 个参考点">市区 · ${grouped} 处 ＋</button>` : ''}<div class="map-controls"><button data-map-scale="in" ${mapZoom >= 5 ? 'disabled' : ''} aria-label="放大区域地图">＋</button><button data-map-scale="out" ${mapZoom <= 1 ? 'disabled' : ''} aria-label="缩小区域地图">−</button><button data-map-scale="fit" aria-label="显示全区域">${icon('target')}</button></div><span class="atlas-note">道路与水域 · U.S. Census Bureau</span></div>`;
   }
   const markets = data.markets.filter((m) => m.url && m.pages > 0);
   function drawAreas() {
@@ -638,20 +866,28 @@
  <h3>3 月档期与价格</h3><p>${num(dated)} 条记录有来源明确公布的 2027 年 3 月房号、起租日期或房东档期。当前报价对应挂牌当时的条件。只有获得特定起租日的房号价格，才可用作该日期的报价。已知必收月费并入金额，其他报价保留基础租金或平台起价口径。设置价格后，区间与预算有交集的记录会显示；可在详情查看实际区间与费用。租期筛选匹配来源明确列出的月数或范围，同一房号的租金可随租期变动。优惠的截止日、租期和房号应逐一确认。</p>
  <h3>两个通勤目的地</h3><p>本目录使用 Bridgestone Arena，501 Broadway，Nashville, TN 37203。按 America/Chicago 的本地出发时间向 Apple Maps 查询驾车预测，秒数向上进位。早上由住宅出发，下午由 Downtown 返回。原采样日期与时刻可在详情查看。外部地图会按打开时的设置重新规划路线。道路施工、赛事、天气与停车会改变实际车程。</p><p>已取得 ${num(verifiedRoutes.length)} 个住宅地址的双向样本，其中 ${num(fullCount)} 个至少覆盖同一工作日的 08:00、08:30、09:00、17:00、17:30、18:00。严格筛选要求这六个时刻都有数据，且所有已收录预测均在所选上限内。其他记录会注明车程待核。</p><p>地图中的 ${data.areas.length} 个公共参考点各有独立地址。直线距离按挂牌标点或纠正后的街道坐标计算。「附近」表示八英里内最近的一个参考点。房源门牌严格筛选只使用房源的街道地址，单独标明的社区入口供参考。</p>
  <div class="source-links">${link(data.forecast.destination.locationSource, 'Downtown 终点', '')}${link(data.forecast.sourceUrl, 'Apple MapKit 预测说明', '')}<a href="music-row.html">1025 16th Ave S 的完整专页 ↗</a></div>
- <h3>房源来源与实时挂牌</h3><p>数据包括公开租赁平台、社区运营方和物业管理公司的挂牌。Google 星级与条数仅来自该地点的 Google 页面或明确注明来自 Google 的转录，历史快照会标出日期或同步状态。</p>
+ <h3>房源来源与实时挂牌</h3><p>数据包括公开租赁平台、社区运营方和物业管理公司的挂牌。Google 评分榜按星级降序，同分时先列评论较多的地点，再按名称排序。每个公开地址列一次。评分来自同址 Google 地点或明确标出 Google 数据的来源。同址有多个来源时，优先采用 Google 地点直接核查或注明 Google 采集月份的记录。详情保留其他出处，并区分评分快照、网页更新和网页核查日期。独栋房屋常无独立 Google 地点，未核实星级的房源可在地图和目录找到。</p>
  <div class="source-links">${link('https://www.zillow.com/nashville-tn/rentals/', 'Zillow · Nashville', '')}${suppliers.map((s) => link(s.url, s.name, '')).join('')}</div>
  <details class="cover-block"><summary>打开已查的 ${citiesCount} 个地区和 ${zipCount} 个邮编入口</summary><div class="live-links">${markets.map((m) => link(m.url, m.name, '')).join('')}</div></details>
- <h3>地图与摄影</h3><p>道路、水域与县界来源为 U.S. Census Bureau。封面由 King of Hearts 摄于 2026 年，依 CC BY-SA 4.0 展示，已裁切并加遮罩。</p><div class="source-links">${link('https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2025.html', 'TIGER/Line 2025', '')}${link('https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html', '县界', '')}${link('https://commons.wikimedia.org/wiki/File:Nashville_from_Cumberland_River_September_2026_005.jpg', '摄影原图', '')}${link('https://creativecommons.org/licenses/by-sa/4.0/', 'CC BY-SA 4.0', '')}</div></div>`,
+ <h3>地图与摄影</h3><p>房源地图优先采用核实的门牌坐标，其次采用挂牌方标点，少数位置只到社区入口。房源卡优先展示挂牌或同址社区发布的图片，图上的标签标明用途。无公开挂牌图或原图无法载入时，显示 USGS 提供的地址周边航拍。少量仅能核到街区的图片会标注街区名称，未公开或有冲突的门牌不放置价格标签。USGS 列出的美国本土 NAIP 航拍多拍摄于 2017 至 2021 年。道路、水域与县界来源为 U.S. Census Bureau。封面由 King of Hearts 摄于 2026 年，依 CC BY-SA 4.0 展示，已裁切并加遮罩。</p><div class="source-links">${link('https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer', 'USGS National Map 航拍', '')}${link('https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2025.html', 'TIGER/Line 2025', '')}${link('https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html', '县界', '')}${link('https://commons.wikimedia.org/wiki/File:Nashville_from_Cumberland_River_September_2026_005.jpg', '摄影原图', '')}${link('https://creativecommons.org/licenses/by-sa/4.0/', 'CC BY-SA 4.0', '')}</div></div>`,
       true,
     );
   }
   function render() {
+    document.body.dataset.view = state.view;
+    if (rentalMap && state.view !== 'map') {
+      rentalMap.destroy();
+      rentalMap = null;
+      mapFilterSignature = null;
+    }
     syncControls();
+    $('#sort').closest('label').hidden = state.view === 'rank';
     const areaMode = state.view === 'areas';
     $('#workspace').classList.toggle('area-mode', areaMode);
     $('#browse-controls').hidden = areaMode;
     $('#facets').hidden = areaMode;
     if (areaMode) drawAreas();
+    else if (state.view === 'map') drawRentalMap();
     else drawListings();
     writeUrl();
   }
@@ -738,6 +974,12 @@
     if (caret != null) s.setSelectionRange(caret, caret);
   });
   document.addEventListener('change', (ev) => {
+    if (ev.target.id === 'viewport-only') {
+      railWithin = ev.target.checked;
+      railPage = 1;
+      drawRail();
+      return;
+    }
     if (ev.target.id === 'area-limit') {
       areaLimit = ev.target.value;
       drawAreas();
@@ -770,6 +1012,18 @@
       if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
       ev.preventDefault();
       nav(d.nav);
+      return;
+    }
+    if (d.locateHome) {
+      showMapSelection(d.locateHome, true);
+      return;
+    }
+    if (d.railPage) {
+      railPage += Number(d.railPage);
+      drawRail();
+      const rail = $('.rail-scroll');
+      rail.scrollTop = 0;
+      if (!matchMedia('(min-width:841px)').matches) $('#rail-title').scrollIntoView({ block: 'start' });
       return;
     }
     if (d.fave) {
@@ -818,6 +1072,21 @@
       return;
     }
     switch (d.act) {
+      case 'to-rail':
+        $('#rail-title').setAttribute('tabindex', '-1');
+        $('#rail-title').focus({ preventScroll: true });
+        $('#rail-title').scrollIntoView({ block: 'start' });
+        break;
+      case 'whole-map':
+        railWithin = false;
+        railPage = 1;
+        drawRail();
+        break;
+      case 'unpin':
+        pinnedId = null;
+        $('#rental-preview').hidden = true;
+        rentalMap?.select(null);
+        break;
       case 'preset':
         if (isBudgetPreset()) {
           Object.assign(state, { lo: '', hi: '', beds: '', baths: '' });

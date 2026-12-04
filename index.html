@@ -12,22 +12,29 @@
     <link rel="icon" href="assets/mark.svg" type="image/svg+xml" />
     <link rel="preload" href="assets/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="assets/metro.css?v=61e0df20f8" />
-    <script defer src="assets/metro-data.js?v=d88b233e14"></script>
-    <script defer src="assets/metro.js?v=b918165755"></script>
+    <link rel="stylesheet" href="assets/rental-images.css?v=e4f1d2f2ff" />
+    <link rel="stylesheet" href="assets/rental-map.css?v=458b8f2a63" />
+    <link rel="stylesheet" href="assets/rental-browser.css?v=d98ddbfc59" />
+    <script defer src="assets/rental-images.js?v=3ea8bf23a4"></script>
+    <script defer src="assets/rental-map.js?v=adb08ecb6a"></script>
+    <script defer src="assets/metro-data.js?v=141687aef0"></script>
+    <script defer src="assets/metro.js?v=c1cde1435e"></script>
   </head>
   <body>
-    <a class="skip" href="#workspace">跳到房源目录</a>
+    <a class="skip" href="#workspace">跳到房源筛选和结果</a>
     <header class="top">
       <div class="wrap nav">
         <a class="brand" href="./" aria-label="NashNest 首页"
           ><img src="assets/mark.svg" width="33" height="33" alt="" />Nash<span>Nest</span></a
         >
         <nav aria-label="主导航">
-          <a href="#workspace" data-nav="browse" class="current">房源目录</a
-          ><a href="#regions" data-nav="areas">区域地图</a
+          <a href="?view=map" data-nav="map" class="current">房源地图</a
+          ><a href="?view=browse" data-nav="browse">房源目录</a
+          ><a href="?view=rank" data-nav="rank"><span class="nav-google">Google </span>评分榜</a
+          ><a href="?view=areas" data-nav="areas">区域通勤</a
           ><a class="legacy-nav" href="music-row.html">Music Row 专页 <i data-ico="external"></i></a>
         </nav>
-        <a href="#saved" class="saved-nav" data-nav="saved"
+        <a href="?view=saved" class="saved-nav" data-nav="saved"
           ><i data-ico="heart"></i><span>我的收藏</span><b id="bookmark-count">0</b></a
         >
       </div>
@@ -66,7 +73,12 @@
             <div class="side-head">
               <h2 id="filter-title"><i data-ico="sliders"></i>筛选条件</h2>
               <button type="button" class="textbtn" data-act="reset">重置</button
-              ><button type="button" data-act="filter-close" class="filter-x icon-btn" aria-label="关闭筛选">
+              ><button
+                type="button"
+                data-act="filter-close"
+                class="filter-x icon-btn"
+                aria-label="关闭筛选"
+              >
                 <i data-ico="close"></i>
               </button>
             </div>
@@ -190,7 +202,7 @@
           <div class="main-pane">
             <div class="heading">
               <div>
-                <h2 id="view-title">浏览房源</h2>
+                <h2 id="view-title">房源价格地图</h2>
                 <p id="count-line" aria-live="polite"></p>
               </div>
               <button type="button" class="method-link" data-act="guide">
@@ -218,6 +230,7 @@
                     <option value="far">距市中心由远到近</option>
                     <option value="cheap">月租从低到高</option>
                     <option value="expensive">月租从高到低</option>
+                    <option value="rating">Google 评分最高</option>
                     <option value="drive">已核高峰车程最短</option>
                     <option value="drive-long">已核高峰车程最长</option>
                     <option value="march">3 月有档期优先</option>
@@ -225,11 +238,17 @@
                 >
               </div>
               <div class="presets">
-                <button data-act="preset" title="设置月租 $1,500–2,300、2–3 卧、1–2 卫" aria-pressed="false">
+                <button
+                  data-act="preset"
+                  title="设置月租 $1,500–2,300、2–3 卧、1–2 卫"
+                  aria-pressed="false"
+                >
                   <i data-ico="sliders"></i>我的预算与卧卫</button
                 ><button data-act="strict" aria-pressed="false">
                   <i data-ico="car"></i><span id="strict-label">门牌 ≤50 分钟</span></button
-                ><button data-act="march" aria-pressed="false"><i data-ico="calendar"></i>3 月有档期</button>
+                ><button data-act="march" aria-pressed="false">
+                  <i data-ico="calendar"></i>3 月有档期
+                </button>
               </div>
             </div>
             <div id="results"></div>
@@ -242,8 +261,12 @@
       <div class="wrap">
         <span><b>NashNest</b> · Nashville 租房目录</span>
         <div>
-          <button data-act="guide">来源与核查方法</button><a href="music-row.html">1025 16th Ave S 专页 ↗</a
-          ><a href="https://github.com/yilin2024/nashville-housing" target="_blank" rel="noopener noreferrer"
+          <button data-act="guide">来源与核查方法</button
+          ><a href="music-row.html">1025 16th Ave S 专页 ↗</a
+          ><a
+            href="https://github.com/yilin2024/nashville-housing"
+            target="_blank"
+            rel="noopener noreferrer"
             >GitHub ↗</a
           >
         </div>

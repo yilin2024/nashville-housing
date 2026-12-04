@@ -1,0 +1,54 @@
+.housing-image {
+  display: block;
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #e3e9dd;
+  color: #fff;
+}
+.housing-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.housing-image .image-kind,
+.housing-image .image-source {
+  position: absolute;
+  z-index: 1;
+  bottom: 7px;
+  left: 7px;
+  max-width: calc(100% - 14px);
+  border-radius: 4px;
+  padding: 3px 6px;
+  margin: 0;
+  background: rgba(19, 39, 31, 0.82);
+  color: white;
+  font:
+    600 11px/1.4 'DM Sans',
+    system-ui,
+    sans-serif;
+  letter-spacing: 0;
+  text-align: left;
+}
+.housing-image .image-source {
+  left: auto;
+  right: 9px;
+  bottom: 9px;
+  padding: 6px 9px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.housing-image .image-source:focus-visible {
+  outline: 3px solid white;
+}
+.housing-image {
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+.housing-image[data-stage^='loading'] img {
+  opacity: 0;
+}
